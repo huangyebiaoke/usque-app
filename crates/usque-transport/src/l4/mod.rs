@@ -85,9 +85,26 @@ impl Limits {
 
     const fn for_platform(android: bool, ios: bool, bits32: bool) -> Self {
         const MIB: usize = 1024 * 1024;
-        // iOS PacketTunnel extensions are jetsam-killed around ~50 MB, so
-        // they get the tightest (32-bit Android) budget tier.
-        if ios || (android && bits32) {
+        // iOS PacketTunnel extensions are jetsam-killed around ~50 MB
+        // of physical footprint, and the Swift/Rust/BoringSSL baseline
+        // already sits near 20 MB resident (phys higher) at idle. The
+        // 32-bit Android tier's 24 MiB buffer budget on top of that
+        // baseline can cross the cap under a download burst, so iOS
+        // gets its own tighter tier: buffers are a cap, not a
+        // preallocation, but the cap must leave headroom for the
+        // baseline plus QUIC/datagram queues outside this budget.
+        if ios {
+            Self {
+                active: 64,
+                pending: 32,
+                relay: 64 * 1024,
+                initial_connection: 1 << 20,
+                maximum_connection: 4 << 20,
+                initial_stream: 256 << 10,
+                maximum_stream: 2 << 20,
+                buffers: 12 * MIB,
+            }
+        } else if android && bits32 {
             Self {
                 active: 64,
                 pending: 32,
@@ -163,7 +180,7 @@ mod contracts {
             (false, false, false, 256, 128, 128),
             (true, false, false, 128, 64, 64),
             (true, false, true, 64, 32, 24),
-            (false, true, false, 64, 32, 24),
+            (false, true, false, 64, 32, 12),
         ] {
             let limits = Limits::for_platform(android, ios, bits32);
             assert_eq!(

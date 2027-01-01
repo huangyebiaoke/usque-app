@@ -745,10 +745,30 @@ fn quic_config_with_features(
     });
     config.discover_pmtu(features.automatic_pmtu);
     config.set_pmtud_max_probes(PMTUD_MAX_PROBES);
-    config.set_initial_max_data(10_000_000);
-    config.set_initial_max_stream_data_bidi_local(1_000_000);
-    config.set_initial_max_stream_data_bidi_remote(1_000_000);
-    config.set_initial_max_stream_data_uni(1_000_000);
+    // iOS PacketTunnel: ~50 MB jetsam cap with a ~20 MB baseline, so
+    // the advertised receive windows (which bound how much stream
+    // data quiche may buffer) are tightened like the L4 limits.
+    #[cfg(target_os = "ios")]
+    {
+        config.set_initial_max_data(4_000_000);
+        config.set_initial_max_stream_data_bidi_local(512_000);
+        config.set_initial_max_stream_data_bidi_remote(512_000);
+        config.set_initial_max_stream_data_uni(512_000);
+        // Cap flow-control autotune too: without these, quiche
+        // defaults (24 MiB connection / 16 MiB stream) let the
+        // advertised window -- and buffered stream data -- grow
+        // far past the jetsam budget. Data plane is datagrams;
+        // streams carry only CONNECT/capsules.
+        config.set_max_connection_window(4_000_000);
+        config.set_max_stream_window(512_000);
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        config.set_initial_max_data(10_000_000);
+        config.set_initial_max_stream_data_bidi_local(1_000_000);
+        config.set_initial_max_stream_data_bidi_remote(1_000_000);
+        config.set_initial_max_stream_data_uni(1_000_000);
+    }
     config.set_initial_max_streams_bidi(16);
     config.set_initial_max_streams_uni(16);
     config.set_disable_active_migration(!features.quic_migration);

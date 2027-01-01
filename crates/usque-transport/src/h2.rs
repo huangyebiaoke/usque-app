@@ -82,14 +82,21 @@ impl Default for H2FlowControlConfig {
 
 impl H2FlowControlConfig {
     const fn for_features(features: crate::NetworkFeatureFlags) -> Self {
+        // iOS PacketTunnel jetsam budget (~50 MB): the tuned desktop
+        // windows (4 MiB stream / 8 MiB connection) are a live
+        // buffering allowance the extension cannot afford.
+        #[cfg(target_os = "ios")]
+        let (tuned_stream, tuned_connection) = (512 * 1024, 1024 * 1024);
+        #[cfg(not(target_os = "ios"))]
+        let (tuned_stream, tuned_connection) = (4 * 1024 * 1024, 8 * 1024 * 1024);
         Self {
             stream_receive_window: if features.h2_tuned_flow_control {
-                4 * 1024 * 1024
+                tuned_stream
             } else {
                 65_535
             },
             connection_receive_window: if features.h2_tuned_flow_control {
-                8 * 1024 * 1024
+                tuned_connection
             } else {
                 65_535
             },

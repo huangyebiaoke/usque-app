@@ -5,7 +5,16 @@ use std::time::{Duration, Instant};
 
 use crate::application_traffic::ApplicationTrafficPolicy;
 
+// iOS PacketTunnel jetsam budget (~50 MB): the flow table's
+// HashMap retains its high-water capacity; 65k flows is ~20 MB.
+// 8192 flows is far beyond a phone's concurrent flow count.
+#[cfg(target_os = "ios")]
+const MAX_FLOWS: usize = 8_192;
+#[cfg(not(target_os = "ios"))]
 const MAX_FLOWS: usize = 65_536;
+#[cfg(target_os = "ios")]
+const MAX_FRAGMENTS: usize = 2_048;
+#[cfg(not(target_os = "ios"))]
 const MAX_FRAGMENTS: usize = 8_192;
 const MAINTENANCE_ITEMS: usize = 4_096;
 const FLOW_IDLE: Duration = Duration::from_secs(5 * 60);

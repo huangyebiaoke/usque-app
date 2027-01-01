@@ -3,8 +3,23 @@ use std::time::Duration;
 
 pub const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 pub const NETWORK_SETTLE: Duration = Duration::from_millis(100);
+// iOS PacketTunnel extensions live under a ~50 MB jetsam cap.
+// Racing 14 endpoint candidates at once (each with its own socket,
+// quiche connection, BoringSSL context and buffer pools) leaves a
+// multi-MB dirty-page high-water mark that Darwin malloc retains
+// after the losers are dropped. Cap the race hard on iOS; connect
+// latency cost is bounded by TRANSPORT_RACE_DELAY steps.
+#[cfg(target_os = "ios")]
+pub const AUTOMATIC_CANDIDATE_LIMIT: usize = 3;
+#[cfg(not(target_os = "ios"))]
 pub const AUTOMATIC_CANDIDATE_LIMIT: usize = 14;
+#[cfg(target_os = "ios")]
+pub const H3_CANDIDATE_LIMIT: usize = 2;
+#[cfg(not(target_os = "ios"))]
 pub const H3_CANDIDATE_LIMIT: usize = 8;
+#[cfg(target_os = "ios")]
+pub const H2_CANDIDATE_LIMIT: usize = 2;
+#[cfg(not(target_os = "ios"))]
 pub const H2_CANDIDATE_LIMIT: usize = 10;
 pub const TRANSPORT_RACE_DELAY: Duration = Duration::from_millis(250);
 

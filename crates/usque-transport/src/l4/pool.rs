@@ -10,7 +10,12 @@ use ts_netstack_smoltcp::netcore::flume;
 use zeroize::Zeroize;
 
 pub(super) const BLOCK: usize = 32 << 10;
-const IDLE_BYTES: usize = if cfg!(all(target_os = "android", target_pointer_width = "32")) {
+const IDLE_BYTES: usize = if cfg!(any(
+    target_os = "ios",
+    all(target_os = "android", target_pointer_width = "32")
+)) {
+    // iOS PacketTunnel jetsam budget: idle cached blocks are
+    // retained dirty pages.
     512 << 10
 } else {
     2 << 20

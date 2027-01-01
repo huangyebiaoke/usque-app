@@ -69,8 +69,20 @@ const H3_PROBE_JITTER_PERCENT: u64 = 20;
 const RAW_PACKET_CHANNEL_CAPACITY: usize = 1_024;
 const RAW_PACKET_CHANNEL_BYTE_CAPACITY: usize = RAW_PACKET_CHANNEL_CAPACITY * u16::MAX as usize;
 const PROXY_PACKET_PIPE_CAPACITY: usize = 1_024;
+// iOS PacketTunnel jetsam budget (~50 MB): ring buffers are
+// zero-page until touched, but every touched page counts toward
+// phys_footprint and is retained. Keep tiers small on iOS.
+#[cfg(target_os = "ios")]
+const PREFERRED_TCP_RECEIVE_BUFFER: usize = 512 * 1024;
+#[cfg(not(target_os = "ios"))]
 const PREFERRED_TCP_RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
+#[cfg(target_os = "ios")]
+const PREFERRED_TCP_TRANSMIT_BUFFER: usize = 256 * 1024;
+#[cfg(not(target_os = "ios"))]
 const PREFERRED_TCP_TRANSMIT_BUFFER: usize = 1024 * 1024;
+#[cfg(target_os = "ios")]
+const FALLBACK_TCP_RECEIVE_BUFFER: usize = 256 * 1024;
+#[cfg(not(target_os = "ios"))]
 const FALLBACK_TCP_RECEIVE_BUFFER: usize = 1024 * 1024;
 const FALLBACK_TCP_TRANSMIT_BUFFER: usize = 256 * 1024;
 /// DIRECT sockets terminate the local application's connection, so these
@@ -80,6 +92,12 @@ const FALLBACK_TCP_TRANSMIT_BUFFER: usize = 256 * 1024;
 /// 1 MiB symmetric size. The fallback tier reuses the L4 TUN terminator's
 /// 64 KiB receive size and the proxy fallback's 256 KiB transmit size, so a
 /// socket costs 2 MiB below the preferred budget and 320 KiB above it.
+#[cfg(target_os = "ios")]
+const DIRECT_PREFERRED_TCP_BUFFER: TcpBufferTier = TcpBufferTier {
+    receive: 256 * 1024,
+    transmit: 256 * 1024,
+};
+#[cfg(not(target_os = "ios"))]
 const DIRECT_PREFERRED_TCP_BUFFER: TcpBufferTier = TcpBufferTier {
     receive: 1024 * 1024,
     transmit: 1024 * 1024,
@@ -598,6 +616,12 @@ pub(crate) fn bounded_piped_with_capacity(
 }
 
 const fn tcp_buffer_budgets() -> (usize, usize) {
+    // iOS PacketTunnel: ~50 MB jetsam cap; the desktop budget
+    // (192/256 MiB) imposed no constraint at all.
+    #[cfg(target_os = "ios")]
+    {
+        (4 * 1024 * 1024, 6 * 1024 * 1024)
+    }
     #[cfg(all(target_os = "android", target_pointer_width = "32"))]
     {
         (32 * 1024 * 1024, 48 * 1024 * 1024)
@@ -606,7 +630,7 @@ const fn tcp_buffer_budgets() -> (usize, usize) {
     {
         (96 * 1024 * 1024, 128 * 1024 * 1024)
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         (192 * 1024 * 1024, 256 * 1024 * 1024)
     }
